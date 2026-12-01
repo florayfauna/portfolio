@@ -2863,21 +2863,25 @@ footer{background:#fff;color:var(--ink-soft)!important;font-family:var(--f-body)
     lightboxGroups[key].push(getBgUrl(fig));
   });
 
-  function renderLightbox(){
+  let currentView = 0;
+  function renderLightbox(startView){
     if(!currentGroup || !lightboxGroups[currentGroup]) return;
     const items = lightboxGroups[currentGroup];
     currentIndex = (currentIndex + items.length) % items.length;
-    lightboxImg.src = items[currentIndex];
+    const vv0 = (viewsByGroup[currentGroup] || [])[currentIndex] || [];
+    const all = [items[currentIndex]].concat(vv0);
+    currentView = (startView === 'last') ? all.length - 1 : Math.min(startView || 0, all.length - 1);
+    lightboxImg.src = all[currentView];
     const vv = (viewsByGroup[currentGroup] || [])[currentIndex] || [];
     lightboxViewsEl.innerHTML = '';
     lightboxViewsEl.classList.toggle('has-views', vv.length > 0);
     if(vv.length){
       [items[currentIndex]].concat(vv).forEach(function(src, n){
-        const t = document.createElement('button'); t.type = 'button'; t.className = 'lightbox-thumb' + (n === 0 ? ' on' : '');
+        const t = document.createElement('button'); t.type = 'button'; t.className = 'lightbox-thumb' + (n === currentView ? ' on' : '');
         t.setAttribute('aria-label', 'Vista ' + (n+1));
         t.innerHTML = '<img alt="" src="' + src + '">';
         t.addEventListener('click', function(e){
-          e.stopPropagation(); lightboxImg.src = src;
+          e.stopPropagation(); lightboxImg.src = src; currentView = n;
           lightboxViewsEl.querySelectorAll('.lightbox-thumb').forEach(function(x){ x.classList.remove('on'); });
           t.classList.add('on');
         });
@@ -2896,16 +2900,17 @@ footer{background:#fff;color:var(--ink-soft)!important;font-family:var(--f-body)
     });
   });
 
-  lightboxPrev.addEventListener('click', function(e){
-    e.stopPropagation();
-    currentIndex -= 1;
-    renderLightbox();
-  });
-  lightboxNext.addEventListener('click', function(e){
-    e.stopPropagation();
-    currentIndex += 1;
-    renderLightbox();
-  });
+  // Paso a paso: primero las vistas del mismo producto, después el producto siguiente/anterior
+  function stepLightbox(dir){
+    const vv = (viewsByGroup[currentGroup] || [])[currentIndex] || [];
+    const total = vv.length + 1;
+    const nv = currentView + dir;
+    if(nv >= 0 && nv < total){ renderLightbox(nv); return; }
+    currentIndex += dir;
+    renderLightbox(dir < 0 ? 'last' : 0);
+  }
+  lightboxPrev.addEventListener('click', function(e){ e.stopPropagation(); stepLightbox(-1); });
+  lightboxNext.addEventListener('click', function(e){ e.stopPropagation(); stepLightbox(1); });
 
   function closeLightbox(){
     lightbox.classList.remove('is-open');
@@ -2922,8 +2927,8 @@ footer{background:#fff;color:var(--ink-soft)!important;font-family:var(--f-body)
   document.addEventListener('keydown', function(e){
     if(!lightbox.classList.contains('is-open')) return;
     if(e.key === 'Escape') closeLightbox();
-    if(e.key === 'ArrowLeft'){ currentIndex -= 1; renderLightbox(); }
-    if(e.key === 'ArrowRight'){ currentIndex += 1; renderLightbox(); }
+    if(e.key === 'ArrowLeft') stepLightbox(-1);
+    if(e.key === 'ArrowRight') stepLightbox(1);
   });
 
   // Bloquear el scroll del fondo cuando hay galería o lightbox abiertos
@@ -2942,7 +2947,7 @@ footer{background:#fff;color:var(--ink-soft)!important;font-family:var(--f-body)
       if(x0 === null) return;
       const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
       x0 = null;
-      if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5){ currentIndex += (dx < 0 ? 1 : -1); renderLightbox(); }
+      if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5){ stepLightbox(dx < 0 ? 1 : -1); }
     }, {passive:true});
   })();
 
